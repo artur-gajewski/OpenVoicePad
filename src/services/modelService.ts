@@ -73,6 +73,7 @@ export interface Hardware {
   gpu: boolean
   fp16: boolean
   capable: boolean
+  mobile: boolean
   features: string[]
 }
 
@@ -83,16 +84,24 @@ interface Adapter {
   info?: { isFallbackAdapter?: boolean }
 }
 
-export async function detectHardware(): Promise<Hardware> {
+export async function detectHardware(browser = navigator): Promise<Hardware> {
+  const { userAgentData } = browser as Navigator & {
+    userAgentData?: { mobile?: boolean }
+  }
+  const mobile =
+    userAgentData?.mobile === true ||
+    /Android|iPhone|iPad|iPod|Mobile/i.test(browser.userAgent) ||
+    (browser.platform === 'MacIntel' && browser.maxTouchPoints > 1)
   const hardware = {
     gpu: false,
     fp16: false,
     capable: false,
+    mobile,
     features: [] as string[],
   }
   try {
     const gpu = (
-      navigator as Navigator & {
+      browser as Navigator & {
         gpu?: { requestAdapter(options: object): Promise<Adapter | null> }
       }
     ).gpu
@@ -108,15 +117,12 @@ export async function detectHardware(): Promise<Hardware> {
     hardware.features = [...adapter.features].sort()
     hardware.gpu = true
     hardware.fp16 = hardware.features.includes('shader-f16')
-    const memory = (navigator as Navigator & { deviceMemory?: number })
+    const memory = (browser as Navigator & { deviceMemory?: number })
       .deviceMemory
-    const mobile =
-      /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent) ||
-      (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
     hardware.capable =
       !mobile &&
       (memory === undefined || memory >= 8) &&
-      navigator.hardwareConcurrency >= 8 &&
+      browser.hardwareConcurrency >= 8 &&
       adapter.limits.maxBufferSize >= 256 * 1024 ** 2 &&
       adapter.limits.maxStorageBufferBindingSize >= 128 * 1024 ** 2
   } catch {
@@ -130,9 +136,15 @@ export function chooseProfile(
   hw: Hardware,
   modelOverride?: ModelId,
 ): Profile {
-  const device = settings.device === 'wasm' || !hw.gpu ? 'wasm' : 'webgpu'
-  const preferred =
-    device === 'webgpu' && hw.capable && settings.task === 'transcribe'
+  const device =
+    settings.device === 'wasm' ||
+    !hw.gpu ||
+    (settings.device === 'auto' && hw.mobile)
+      ? 'wasm'
+      : 'webgpu'
+  const preferred = hw.mobile
+    ? 'tiny'
+    : device === 'webgpu' && hw.capable && settings.task === 'transcribe'
       ? 'turbo'
       : 'small'
   const model =
@@ -151,7 +163,15 @@ export function chooseProfile(
   return { model, device, precision }
 }
 
-export function fallbackProfile(profile: Profile): Profile {
+export function fallbackProfile(profile: Profile, mobile = false): Profile {
+  if (
+    mobile &&
+    (profile.model !== 'tiny' ||
+      profile.device !== 'wasm' ||
+      profile.precision !== 'q8')
+  ) {
+    return { model: 'tiny', device: 'wasm', precision: 'q8' }
+  }
   return {
     model:
       profile.model === 'large' || profile.model === 'turbo'

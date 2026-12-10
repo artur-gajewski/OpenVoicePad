@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { InferenceQueue } from '../src/services/inferenceQueue'
 import {
   chooseProfile,
+  detectHardware,
   fallbackProfile,
   modelFiles,
   supportsTask,
@@ -82,12 +83,14 @@ test('hardware and task determine a compatible model and precision', () => {
     gpu: true,
     fp16: true,
     capable: true,
+    mobile: false,
     features: ['shader-f16'],
   }
   const limited: Hardware = {
     gpu: false,
     fp16: false,
     capable: false,
+    mobile: false,
     features: [],
   }
   assert.deepEqual(chooseProfile(defaults, capable), {
@@ -114,4 +117,54 @@ test('hardware and task determine a compatible model and precision', () => {
       'onnx/decoder_model_merged_quantized.onnx',
     ),
   )
+})
+
+test('mobile devices default to Tiny Q8 on WASM with or without a GPU adapter', async () => {
+  for (const browser of [
+    {
+      userAgent: 'Mozilla/5.0 (iPhone)',
+      platform: 'iPhone',
+      maxTouchPoints: 5,
+    },
+    {
+      userAgent: 'Mozilla/5.0 (Macintosh)',
+      platform: 'MacIntel',
+      maxTouchPoints: 5,
+    },
+    {
+      userAgent:
+        'Mozilla/5.0 (Linux; Android 15) Chrome/131 Mobile Safari/537.36',
+      platform: 'Linux armv8l',
+      maxTouchPoints: 5,
+    },
+    {
+      userAgent: 'Mozilla/5.0 (Linux; Android 15) Chrome/131 Safari/537.36',
+      platform: 'Linux armv8l',
+      maxTouchPoints: 5,
+      userAgentData: { mobile: false },
+    },
+    {
+      userAgent: 'Mozilla/5.0',
+      platform: 'Linux armv8l',
+      maxTouchPoints: 5,
+      userAgentData: { mobile: true },
+    },
+  ]) {
+    const hardware = await detectHardware(browser as Navigator)
+    assert.equal(hardware.mobile, true)
+    const tiny = { model: 'tiny', device: 'wasm', precision: 'q8' }
+    assert.deepEqual(chooseProfile(defaults, hardware), tiny)
+    const webGpu = { ...hardware, gpu: true, fp16: true }
+    assert.deepEqual(chooseProfile(defaults, webGpu), tiny)
+    const explicit = chooseProfile(
+      { ...defaults, model: 'small', device: 'webgpu' },
+      webGpu,
+    )
+    assert.deepEqual(explicit, {
+      model: 'small',
+      device: 'webgpu',
+      precision: 'q4',
+    })
+    assert.deepEqual(fallbackProfile(explicit, hardware.mobile), tiny)
+  }
 })

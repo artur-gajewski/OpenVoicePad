@@ -24,6 +24,7 @@ const initialHardware: Hardware = {
   gpu: false,
   fp16: false,
   capable: false,
+  mobile: false,
   features: [],
 }
 const automaticModelKey = 'openvoicepad.automatic-wasm-model'
@@ -223,7 +224,7 @@ export function useModelManager(
     } catch (error) {
       if (!abort.signal.aborted) {
         const detail = error instanceof Error ? error.message : String(error)
-        setFallback(fallbackProfile(active))
+        setFallback(fallbackProfile(active, hardware.mobile))
         notify(
           `Could not prepare Whisper ${getModel(active.model).name}. ${detail} Retry or choose the suggested WASM model.`,
         )
@@ -240,7 +241,8 @@ export function useModelManager(
 
   function cancel(suggestFallback = false) {
     controller.current?.abort()
-    if (suggestFallback && busy) setFallback(fallbackProfile(busy))
+    if (suggestFallback && busy)
+      setFallback(fallbackProfile(busy, hardware.mobile))
     if (controller.current && loading !== 'Downloading model files') {
       service.reset()
       setLoaded(undefined)
