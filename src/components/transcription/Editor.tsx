@@ -2,6 +2,7 @@ import {
   Clipboard,
   Download,
   FileAudio,
+  FileText,
   List,
   Save,
   Upload,
@@ -20,6 +21,7 @@ interface Props {
   pending: number
   edit: (id: string, text: string) => void
   format: () => void
+  summarize?: () => void
   copy: () => void
   save: () => void
   openExport: (selection?: string) => void
@@ -36,6 +38,7 @@ export const Editor = memo(function Editor({
   pending,
   edit,
   format,
+  summarize,
   copy,
   save,
   openExport,
@@ -230,6 +233,15 @@ export const Editor = memo(function Editor({
               }}
             >
               <List size={15} /> <span>Format</span>
+            </button>
+          )}
+          {summarize && session?.state === 'complete' && phase === 'idle' && (
+            <button
+              className="button subtle-button"
+              disabled={!statistics.chars}
+              onClick={summarize}
+            >
+              <FileText size={15} /> <span>Summarize</span>
             </button>
           )}
           <button

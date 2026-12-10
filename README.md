@@ -25,7 +25,7 @@ npx playwright install chromium
 npm run test:browser
 ```
 
-The browser tests cover the recording workspace, persisted preferences, recovery of an IndexedDB checkpoint, removal of processed temporary PCM, and offline navigation. To exercise real inference in the import test, set `OPENVOICEPAD_TEST_AUDIO` to the path of a short English audio file and `OPENVOICEPAD_TEST_EXPECTED` to a phrase spoken in it. The test downloads Whisper Tiny and runs WASM inference. Use a short file with clear speech.
+The browser tests cover the recording workspace, persisted preferences, recovery of an IndexedDB checkpoint, removal of processed temporary PCM, and offline navigation. To exercise real inference in the import test, set `OPENVOICEPAD_TEST_AUDIO` to a short recording of original English test speech and `OPENVOICEPAD_TEST_EXPECTED` to a phrase spoken in it. The test downloads Whisper Tiny and runs WASM inference.
 
 ## Record and export
 
@@ -38,6 +38,24 @@ The browser tests cover the recording workspace, persisted preferences, recovery
 For a plain text file containing only the spoken text, choose **Plain text** and clear title, metadata and timestamps. SRT always includes cue timestamps. WebVTT supports title and metadata as a note.
 
 **Import audio** accepts files supported by the browser's decoder. PCM WAV is read in blocks and works well for long files. For other formats OpenVoicePad limits compressed inputs to 160 MiB and rejects decoded audio above 256 MiB. Browser decoders can allocate memory before the decoded-size check. Convert very long files to PCM WAV if needed.
+
+## Summarize with local Ollama
+
+On desktop, **Summarize** sends the completed transcript to Ollama’s `/api/generate` endpoint at `http://127.0.0.1:11434` on the same computer. OpenVoicePad inserts the transcript at `{{transcript}}` in the editable prompt, or appends it if the prompt has no placeholder. It sends transcripts in one request when they fit the model’s context and summarizes longer transcripts in sections. The dialog displays readable text and copies the original Markdown when the model includes it. If generation fails, the dialog offers highlights drawn from the transcript.
+
+OpenVoicePad checks that the model is installed locally before sending transcript text and remembers the last model and prompt in this browser. The default generation settings are a 32,768-token context, up to 4,096 output tokens, temperature 0.1, top-p 0.9, top-k 40, and a repetition penalty of 1.05. Models with a smaller reported context use lower limits.
+
+1. Install Ollama and keep it bound to `127.0.0.1:11434`. Quit any existing Ollama instance before starting it with different environment variables. Set `OLLAMA_NO_CLOUD=1` to disable cloud features. [Ollama setup](https://docs.ollama.com/faq)
+2. If using the hosted app, add its exact origin to `OLLAMA_ORIGINS` and restart Ollama. For example, start the command-line server with these settings in one terminal.
+
+   ```sh
+   OLLAMA_HOST=127.0.0.1:11434 OLLAMA_NO_CLOUD=1 OLLAMA_ORIGINS=https://openvoicepad.vercel.app ollama serve
+   ```
+
+   For the macOS Ollama app, set these variables with `launchctl setenv` and restart the app. A local OpenVoicePad development address works with Ollama's default loopback origin rules. [Ollama origin configuration](https://docs.ollama.com/faq)
+
+3. If you have no text model installed, run `ollama pull qwen3:4b` or pull another model that can generate text. [Qwen3 model options](https://ollama.com/library/qwen3)
+4. Open a completed transcript and select **Summarize**. Choose from the models listed by Ollama, edit **Summary prompt** if needed, then select **Generate summary**. Use **Refresh models** after installing a model. Grant local network access if the browser asks. If the hosted app cannot access Ollama, open the app locally using `npm run dev`. [Browser local network access](https://developer.chrome.com/docs/modern-web-guidance/guides/security/local-network-access)
 
 ## Models and browser support
 

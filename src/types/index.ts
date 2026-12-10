@@ -61,6 +61,12 @@ export interface Settings {
   theme: 'dark' | 'light' | 'system'
   fontSize: number
   density: 'compact' | 'comfortable'
+  lastSummary?: SummaryPreferences
+}
+
+export interface SummaryPreferences {
+  model: string
+  prompt: string
 }
 
 export interface Chunk {

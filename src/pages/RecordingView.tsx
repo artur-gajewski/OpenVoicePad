@@ -31,6 +31,7 @@ interface Props {
   rename: (title: string) => void
   edit: (id: string, text: string) => void
   format: () => void
+  summarize?: () => void
   copy: () => void
   save: () => void
   openExport: (selection?: string) => void
@@ -74,6 +75,7 @@ export function RecordingView({
   rename,
   edit,
   format,
+  summarize,
   copy,
   save,
   openExport,
@@ -212,6 +214,7 @@ export function RecordingView({
         pending={diagnostics.pending}
         edit={edit}
         format={format}
+        summarize={summarize}
         copy={copy}
         save={save}
         openExport={openExport}

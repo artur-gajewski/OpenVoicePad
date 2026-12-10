@@ -15,6 +15,7 @@ import {
 } from './components/recording/RecordingDialogs'
 import { SettingsView } from './components/settings/SettingsView'
 import { ExportDialog } from './components/transcription/ExportDialog'
+import { SummaryDialog } from './components/transcription/SummaryDialog'
 import { useMicrophone } from './hooks/useMicrophone'
 import { useModelManager } from './hooks/useModelManager'
 import { useRecording } from './hooks/useRecording'
@@ -38,9 +39,10 @@ import {
   readSettings,
 } from './stores/settings'
 import type { Profile, Session, Settings } from './types'
+import { languageName } from './utils/languages'
 import { formatSentences, spokenText } from './utils/transcript'
 
-type Dialog = 'diagnostics' | 'details' | 'recover'
+type Dialog = 'diagnostics' | 'details' | 'recover' | 'summary'
 
 export default function App() {
   const [page, setPage] = useState<Page>('record')
@@ -410,6 +412,11 @@ export default function App() {
               rename={(title) => changeSession({ title })}
               edit={edit}
               format={formatSession}
+              summarize={
+                !manager.detecting && !manager.hardware.mobile && !manager.busy
+                  ? () => setDialog('summary')
+                  : undefined
+              }
               copy={() => void copy()}
               save={() => {
                 if (session) void writeSession(session, true)
@@ -519,6 +526,23 @@ export default function App() {
             setDialog(undefined)
             navigate('models')
           }}
+        />
+      )}
+      {dialog === 'summary' && session && (
+        <SummaryDialog
+          lastUsed={settings.lastSummary}
+          remember={(lastSummary) => update({ lastSummary })}
+          request={{
+            text: spokenText(session.segments),
+            language:
+              session.task === 'translate'
+                ? 'English'
+                : session.language === 'auto' && !session.detectedLanguage
+                  ? undefined
+                  : languageName(session.detectedLanguage ?? session.language),
+          }}
+          releaseWhisper={manager.unload}
+          close={() => setDialog(undefined)}
         />
       )}
       {dialog === 'details' && session && (

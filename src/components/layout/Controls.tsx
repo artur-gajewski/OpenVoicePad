@@ -45,12 +45,14 @@ export function Modal({
   title,
   children,
   close,
+  className,
   describedBy,
   initialFocus,
 }: {
   title: string
   children: ReactNode
   close: () => void
+  className?: string
   describedBy?: string
   initialFocus?: RefObject<HTMLElement | null>
 }) {
@@ -67,6 +69,7 @@ export function Modal({
   return (
     <dialog
       ref={dialog}
+      className={className}
       onCancel={(event) => {
         event.preventDefault()
         close()

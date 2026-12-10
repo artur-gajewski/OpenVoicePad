@@ -1295,7 +1295,7 @@ dialog {
   position: fixed;
   inset: 0;
   margin: auto;
-  width: min(440px, calc(100vw - 26px));
+  width: min(var(--dialog-width, 440px), calc(100vw - 26px));
   max-height: calc(100dvh - 26px);
   max-width: none;
   overflow: auto;

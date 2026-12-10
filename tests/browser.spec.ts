@@ -3,6 +3,7 @@ import { resolve, extname } from 'node:path'
 import { expect, test } from '@playwright/test'
 import { transformWithEsbuild } from 'vite'
 import { modelCache, modelFiles, modelUrl } from '../src/services/modelService'
+import { ollamaOrigin } from '../src/services/summaryService'
 import {
   automaticTurboTimeoutMs,
   modelLoadNoticeMs,
@@ -11,9 +12,9 @@ import type { Profile, Session } from '../src/types'
 
 const session: Session = {
   id: 'local-session',
-  title: 'Finnish and Polish',
+  title: 'Observatory Closing Notes',
   duration: 12,
-  language: 'fi',
+  language: 'en',
   task: 'transcribe',
   profile: { model: 'tiny', device: 'wasm', precision: 'q8' },
   created: '2026-12-09T12:00:00Z',
@@ -24,7 +25,7 @@ const session: Session = {
       start: 1,
       end: 11,
       paragraph: true,
-      text: 'Hyvää päivää. Dziękuję.',
+      text: 'The telescope is ready. The roof is open.',
     },
   ],
   source: 'microphone',
@@ -94,10 +95,9 @@ test('opens into the recording workspace and exposes language choices', async ({
     page.getByRole('button', { name: 'Start recording' }),
   ).toBeEnabled()
   const language = page.getByLabel('Recognition language')
-  await language.selectOption('fi')
-  await language.selectOption('pl')
+  await language.selectOption('en')
   await page.reload()
-  await expect(language).toHaveValue('pl')
+  await expect(language).toHaveValue('en')
   await page
     .getByRole('navigation', { name: 'Main navigation' })
     .getByRole('button', { name: 'Library' })
@@ -143,7 +143,7 @@ test('a mobile recording title spans the full header above the session actions',
   page,
 }) => {
   const title =
-    'Project planning and follow-up for the December architecture meeting'
+    'Instructions for Opening the Butterfly House During the Spring Fair'
   await page.setViewportSize({ width: 390, height: 844 })
   await page.evaluate(
     async (input: Session) => {
@@ -206,10 +206,11 @@ test('IndexedDB checkpoints pending audio, commits transcript and clears tempora
   ).toHaveValue('Recovered transcription')
   await expect(
     page.getByRole('textbox', { name: /Transcript at/ }),
-  ).toContainText('Hyvää päivää. Dziękuję.')
+  ).toContainText('The telescope is ready. The roof is open.')
   await expect(
     page.getByRole('button', { name: 'Format', exact: true }),
   ).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Summarize' })).toHaveCount(0)
   await page.getByRole('button', { name: 'Retry pending audio' }).click()
   await page
     .getByRole('dialog')
@@ -218,16 +219,26 @@ test('IndexedDB checkpoints pending audio, commits transcript and clears tempora
   await expect(page.getByText('Saved session', { exact: true })).toBeVisible()
   await page.getByRole('textbox', { name: /Transcript at/ }).press('Enter')
   const editor = page.getByRole('textbox', { name: /Edit text at/ })
-  await editor.fill('ääni\ntallessa,\nja kaikki toimii. dziękuję')
+  await editor.fill(
+    'the roof\nis open,\nand the telescope is ready. bring a jacket',
+  )
   await editor.press('Escape')
   const actions = page.locator('.editor-actions').getByRole('button')
-  await expect(actions).toHaveText(['Format', 'Copy', 'Save', 'Export'])
+  await expect(actions).toHaveText([
+    'Format',
+    'Summarize',
+    'Copy',
+    'Save',
+    'Export',
+  ])
   await actions.first().click()
   await expect(page.locator('.segment-text')).toHaveCount(2)
   await expect(page.locator('.segment-text').first()).toContainText(
-    'Ääni tallessa, ja kaikki toimii.',
+    'The roof is open, and the telescope is ready.',
   )
-  await expect(page.locator('.segment-text').last()).toContainText('Dziękuję.')
+  await expect(page.locator('.segment-text').last()).toContainText(
+    'Bring a jacket.',
+  )
   await page.getByRole('button', { name: 'Save', exact: true }).click()
   await expect(
     page.getByText('Transcription saved', { exact: true }),
@@ -241,9 +252,166 @@ test('IndexedDB checkpoints pending audio, commits transcript and clears tempora
     .getByRole('button', { name: 'Recovered transcription', exact: true })
     .click()
   await expect(page.locator('.segment-text').first()).toContainText(
-    'Ääni tallessa, ja kaikki toimii.',
+    'The roof is open, and the telescope is ready.',
   )
-  await expect(page.locator('.segment-text').last()).toContainText('Dziękuję.')
+  await expect(page.locator('.segment-text').last()).toContainText(
+    'Bring a jacket.',
+  )
+})
+
+test('desktop summaries use only the local Ollama API and recover when a model is missing', async ({
+  page,
+}) => {
+  await page.evaluate(async (input: Session) => {
+    const path = '/__test-storage.js'
+    const storage: typeof import('../src/services/storageService') =
+      await import(path)
+    await storage.saveSession({ ...input, state: 'complete' })
+  }, session)
+  await page.reload()
+  const recent = page.locator('.recent-row').filter({ hasText: session.title })
+  await recent.click()
+
+  let installed = false
+  let includeDefaultModel = false
+  const requests: { path: string; body: Record<string, unknown> | null }[] = []
+  await page.route(ollamaOrigin + '/api/**', async (route) => {
+    const request = route.request()
+    const path = new URL(request.url()).pathname
+    const headers = {
+      'Access-Control-Allow-Origin': 'http://127.0.0.1:4173',
+      'Access-Control-Allow-Headers': 'content-type',
+      'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+    }
+    if (request.method() === 'OPTIONS') {
+      await route.fulfill({ status: 204, headers })
+      return
+    }
+
+    requests.push({ path, body: request.postDataJSON() })
+    if (path === '/api/tags') {
+      const models = installed
+        ? ['gemma3:4b', ...(includeDefaultModel ? ['qwen3:4b'] : [])]
+        : ['qwen3:4b', 'qwen3:8b', 'gpt-oss:120b-cloud']
+      await route.fulfill({
+        headers,
+        json: { models: models.map((name) => ({ name })) },
+      })
+    } else if (path === '/api/show') {
+      await route.fulfill(
+        installed
+          ? {
+              headers,
+              json: { model_info: { 'general.architecture': 'qwen3' } },
+            }
+          : { status: 404, headers, json: { error: 'model not found' } },
+      )
+    } else {
+      await route.fulfill({
+        headers,
+        json: {
+          done: true,
+          response:
+            '## Summary\n\n- The telescope is ready, and the observatory roof is open.',
+        },
+      })
+    }
+  })
+
+  const summarize = page.getByRole('button', { name: 'Summarize', exact: true })
+  await summarize.click()
+  const dialog = page.getByRole('dialog', { name: 'Session summary' })
+  const generate = dialog.getByRole('button', { name: 'Generate summary' })
+  await expect(dialog.getByLabel('Ollama model')).toHaveValue('qwen3:4b')
+  await expect(dialog).toContainText(ollamaOrigin)
+  await expect(dialog.getByRole('option')).toHaveText(['qwen3:4b', 'qwen3:8b'])
+  expect(requests).toEqual([{ path: '/api/tags', body: null }])
+  const prompt = dialog.getByRole('textbox', { name: 'Summary prompt' })
+  await expect(prompt).toHaveValue(/\{\{transcript\}\}/)
+  await prompt.fill('   ')
+  await expect(generate).toBeDisabled()
+  const customPrompt =
+    'Summarize only the observatory setup.\n\n<transcript>\n{{transcript}}\n</transcript>'
+  await prompt.fill(customPrompt)
+
+  await generate.click()
+  await expect(dialog.getByRole('alert')).toContainText(
+    'Ollama could not open qwen3:4b',
+  )
+  await expect(dialog.getByRole('alert')).toContainText('ollama show qwen3:4b')
+  expect(requests[1]).toEqual({
+    path: '/api/show',
+    body: { model: 'qwen3:4b' },
+  })
+  await expect(
+    dialog.getByRole('button', { name: 'Show transcript highlights' }),
+  ).toBeVisible()
+
+  installed = true
+  await dialog.getByRole('button', { name: 'Refresh models' }).click()
+  await expect(dialog.getByRole('option')).toHaveText(['gemma3:4b'])
+  await expect(dialog.getByLabel('Ollama model')).toHaveValue('gemma3:4b')
+  await expect(prompt).toHaveValue(customPrompt)
+  await generate.click()
+  await expect(dialog.getByLabel('Summary text')).toContainText(
+    'The telescope is ready, and the observatory roof is open.',
+  )
+  expect(requests.map(({ path }) => path)).toEqual([
+    '/api/tags',
+    '/api/show',
+    '/api/tags',
+    '/api/show',
+    '/api/generate',
+  ])
+  expect(requests[4].body).toMatchObject({
+    model: 'gemma3:4b',
+    think: false,
+    prompt: customPrompt.replace(
+      '{{transcript}}',
+      'The telescope is ready. The roof is open.',
+    ),
+    options: { num_ctx: 32768, num_predict: 4096 },
+  })
+  await dialog
+    .getByRole('button', { name: 'Close', exact: true })
+    .last()
+    .click()
+  await expect(
+    page.getByRole('textbox', { name: /Transcript at/ }),
+  ).toContainText('The telescope is ready. The roof is open.')
+
+  includeDefaultModel = true
+  await page.reload()
+  await recent.click()
+  await summarize.click()
+  await expect(dialog.getByRole('option')).toHaveText(['gemma3:4b', 'qwen3:4b'])
+  await expect(dialog.getByLabel('Ollama model')).toHaveValue('gemma3:4b')
+  await expect(prompt).toHaveValue(customPrompt)
+  await dialog.getByRole('button', { name: 'Reset prompt' }).click()
+  await expect(prompt).toHaveValue(/\{\{transcript\}\}/)
+  await expect(prompt).not.toHaveValue(customPrompt)
+  await dialog.getByRole('button', { name: 'Cancel' }).click()
+
+  installed = false
+  await summarize.click()
+  await expect(dialog.getByLabel('Ollama model')).toHaveValue('qwen3:4b')
+  await expect(prompt).toHaveValue(customPrompt)
+  await dialog.getByRole('button', { name: 'Cancel' }).click()
+
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'userAgent', {
+      value: 'Mozilla/5.0 (Linux; Android 15) Mobile',
+    })
+  })
+  await page.reload()
+  await recent.click()
+  await expect(
+    page.getByRole('button', { name: 'Start recording' }),
+  ).toBeEnabled()
+  await expect(
+    page.getByRole('button', { name: 'Format', exact: true }),
+  ).toBeVisible()
+  await expect(summarize).toHaveCount(0)
 })
 
 test('recent recordings show a delete action on hover and require confirmation', async ({
