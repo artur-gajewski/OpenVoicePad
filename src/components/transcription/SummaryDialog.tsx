@@ -113,11 +113,7 @@ export function SummaryDialog({
   }
 
   return (
-    <Modal
-      title="Session summary"
-      close={dismiss}
-      className="[--dialog-width:760px]"
-    >
+    <Modal title="Session summary" close={dismiss} className="summary-dialog">
       <form
         className="dialog-form"
         onSubmit={(event) => {

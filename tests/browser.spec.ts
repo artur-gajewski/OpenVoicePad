@@ -321,6 +321,17 @@ test('desktop summaries use only the local Ollama API and recover when a model i
   const summarize = page.getByRole('button', { name: 'Summarize', exact: true })
   await summarize.click()
   const dialog = page.getByRole('dialog', { name: 'Session summary' })
+  const originalViewport = page.viewportSize()!
+  for (const [width, ratio] of [
+    [390, 0.9],
+    [1499, 0.9],
+    [1500, 0.5],
+    [1920, 0.5],
+  ]) {
+    await page.setViewportSize({ width, height: originalViewport.height })
+    expect((await dialog.boundingBox())!.width).toBeCloseTo(width * ratio, 1)
+  }
+  await page.setViewportSize(originalViewport)
   const generate = dialog.getByRole('button', { name: 'Generate summary' })
   await expect(dialog.getByLabel('Ollama model')).toHaveValue('qwen3:4b')
   await expect(dialog).toContainText(ollamaOrigin)

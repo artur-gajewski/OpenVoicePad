@@ -1295,7 +1295,7 @@ dialog {
   position: fixed;
   inset: 0;
   margin: auto;
-  width: min(var(--dialog-width, 440px), calc(100vw - 26px));
+  width: min(440px, calc(100vw - 26px));
   max-height: calc(100dvh - 26px);
   max-width: none;
   overflow: auto;
@@ -1305,6 +1305,14 @@ dialog {
   border: 1px solid var(--line);
   border-radius: 12px;
   box-shadow: 0 12px 50px var(--shadow);
+}
+.summary-dialog {
+  width: 50vw;
+}
+@media (width < 1500px) {
+  .summary-dialog {
+    width: 90vw;
+  }
 }
 dialog::backdrop {
   background: #0a0909a6;
