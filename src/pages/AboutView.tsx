@@ -12,6 +12,16 @@ export function AboutView() {
       </p>
       <p>Copyright (C) {new Date().getFullYear()}, Artur Gajewski</p>
       <p>
+        <a
+          className="underline underline-offset-2"
+          href="https://github.com/artur-gajewski/OpenVoicePad"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          Source code on GitHub
+        </a>
+      </p>
+      <p>
         Licensed under the{' '}
         <strong>GNU Affero General Public License v3 (AGPL v3)</strong>.
       </p>
