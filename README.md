@@ -83,10 +83,6 @@ Use a recent browser with AudioWorklet, IndexedDB, Cache Storage, WebAssembly SI
 
 The AudioWorklet emits PCM blocks through the capture controller. An adaptive chunker tracks sample offsets, cuts speech near pauses and carries a short overlap into the next window. The queue sends one chunk at a time to the Whisper worker. The worker streams provisional text while decoding and returns timestamped segments. The transcript controller removes overlapping words and persists the resulting segments.
 
-## Deploy on Vercel
-
-Import the repository as a Vite project. Use `npm run build` as the build command and `dist` as the output directory. The included `vercel.json` sets the security and cross-origin isolation headers used by the static app. No environment variables or backend services are required. Deploy at the root of the domain so the PWA can resolve its assets and service worker.
-
 ## Verification
 
 The production build and unit tests can run without model downloads. Browser inference tests require access to Hugging Face and a browser that can start a local preview connection. Microphone permission, WebGPU performance, device loss, offline inference and long recordings should be validated on the target hardware.
