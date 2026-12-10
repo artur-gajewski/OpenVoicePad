@@ -19,3 +19,4 @@ node_modules/
 
 # Operating system files
 .DS_Store
+.vercel
