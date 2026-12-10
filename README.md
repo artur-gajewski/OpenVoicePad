@@ -46,7 +46,7 @@ On desktop, **Summarize** sends the completed transcript to Ollama’s `/api/gen
 OpenVoicePad checks that the model is installed locally before sending transcript text and remembers the last model and prompt in this browser. The default generation settings are a 32,768-token context, up to 4,096 output tokens, temperature 0.1, top-p 0.9, top-k 40, and a repetition penalty of 1.05. Models with a smaller reported context use lower limits.
 
 1. Install Ollama and keep it bound to `127.0.0.1:11434`. Quit any existing Ollama instance before starting it with different environment variables. Set `OLLAMA_NO_CLOUD=1` to disable cloud features. [Ollama setup](https://docs.ollama.com/faq)
-2. If using the hosted app, add its exact origin to `OLLAMA_ORIGINS` and restart Ollama. For example, start the command-line server with these settings in one terminal.
+2. If you use OpenVoicePad on Vercel, including as an installed PWA, add `https://openvoicepad.vercel.app` to `OLLAMA_ORIGINS` and restart Ollama. For a custom domain or preview deployment, use that deployment’s exact origin. Include `OLLAMA_ORIGINS` each time you start Ollama manually.
 
    ```sh
    OLLAMA_HOST=127.0.0.1:11434 OLLAMA_NO_CLOUD=1 OLLAMA_ORIGINS=https://openvoicepad.vercel.app ollama serve
@@ -56,6 +56,14 @@ OpenVoicePad checks that the model is installed locally before sending transcrip
 
 3. If you have no text model installed, run `ollama pull qwen3:4b` or pull another model that can generate text. [Qwen3 model options](https://ollama.com/library/qwen3)
 4. Open a completed transcript and select **Summarize**. Choose from the models listed by Ollama, edit **Summary prompt** if needed, then select **Generate summary**. Use **Refresh models** after installing a model. Grant local network access if the browser asks. If the hosted app cannot access Ollama, open the app locally using `npm run dev`. [Browser local network access](https://developer.chrome.com/docs/modern-web-guidance/guides/security/local-network-access)
+
+If the installed Vercel PWA cannot find Ollama, run this check while Ollama is running.
+
+```sh
+curl -i -H 'Origin: https://openvoicepad.vercel.app' http://127.0.0.1:11434/api/tags
+```
+
+`403 Forbidden` means Ollama rejected the app’s origin. Restart Ollama with the settings in step 2. A successful response includes `200 OK`, the model list, and `Access-Control-Allow-Origin: https://openvoicepad.vercel.app`. In the PWA, open **Summarize**, select **Refresh models** if the dialog is already open, and allow Chrome to access apps on your device if prompted. If you previously blocked access, update the permission in Chrome’s site settings for OpenVoicePad. [Chrome’s local network access guide](https://developer.chrome.com/docs/modern-web-guidance/guides/security/local-network-access)
 
 ## Models and browser support
 
